@@ -52,7 +52,7 @@ fn respond_to_mouse_button_press(
     mut query: Query<&mut Transform, With<Camera>>,
     input: Res<ButtonInput<MouseButton>>,
 ) {
-    let mut transform = query.single_mut();
+    let mut transform = query.single_mut().unwrap();
     if input.pressed(MouseButton::Left) {
         transform.rotate_z(0.1);
     }
@@ -63,21 +63,24 @@ fn respond_to_mouse_button_press(
 
 fn respond_to_mouse_move(
     mut query: Query<&mut Transform, With<Camera>>,
-    mut mouse_motion_event: EventReader<bevy::input::mouse::MouseMotion>,
+    mut mouse_motion_event: MessageReader<bevy::input::mouse::MouseMotion>,
 ) {
     for event in mouse_motion_event.read() {
-        let mut transform = query.single_mut();
+        let mut transform = query.single_mut().unwrap();
         transform.translation.x += event.delta.x / 20.0;
         transform.translation.y -= event.delta.y / 20.0;
     }
 }
 
 fn respond_to_mouse_wheel_turn(
-    mut query: Query<&mut OrthographicProjection, With<Camera>>,
-    mut mouse_wheel_event: EventReader<bevy::input::mouse::MouseWheel>,
+    mut query: Query<&mut Projection, With<Camera>>,
+    mut mouse_wheel_event: MessageReader<bevy::input::mouse::MouseWheel>,
 ) {
     for event in mouse_wheel_event.read() {
-        let mut projection = query.single_mut();
+        let mut projection = query.single_mut().unwrap();
+        let Projection::Orthographic(projection) = projection.as_mut() else {
+            panic!("The camera must have an orthographic projection");
+        };
         // Do something
         projection.scale *= 1.0 + ((event.x + event.y) / 10.0);
     }
@@ -98,14 +101,14 @@ fn count_n_players(app: &mut App) -> usize {
 #[cfg(test)]
 fn get_camera_position(app: &mut App) -> Vec2 {
     let mut query = app.world_mut().query::<(&Transform, &Camera)>();
-    let (transform, _) = query.single(app.world());
+    let (transform, _) = query.single(app.world()).unwrap();
     transform.translation.xy()
 }
 
 #[cfg(test)]
 fn get_player_position(app: &mut App) -> Vec2 {
     let mut query = app.world_mut().query::<(&Transform, &Player)>();
-    let (transform, _) = query.single(app.world());
+    let (transform, _) = query.single(app.world()).unwrap();
     transform.translation.xy()
 }
 
@@ -113,21 +116,24 @@ fn get_player_position(app: &mut App) -> Vec2 {
 fn get_camera_scale(app: &mut App) -> f32 {
     let mut query = app
         .world_mut()
-        .query::<(&OrthographicProjection, &Camera)>();
-    let (projection, _) = query.single(app.world());
+        .query::<(&Projection, &Camera)>();
+    let (projection, _) = query.single(app.world()).unwrap();
+    let Projection::Orthographic(projection) = projection else {
+        panic!("The camera must have an orthographic projection");
+    };
     projection.scale
 }
 #[cfg(test)]
 fn get_player_size(app: &mut App) -> Vec2 {
     let mut query = app.world_mut().query::<(&Transform, &Player)>();
-    let (transform, _) = query.single(app.world());
+    let (transform, _) = query.single(app.world()).unwrap();
     transform.scale.xy()
 }
 
 #[cfg(test)]
 fn get_camera_rotation(app: &mut App) -> f32 {
     let mut query = app.world_mut().query::<(&Transform, &Camera)>();
-    let (transform, _) = query.single(app.world());
+    let (transform, _) = query.single(app.world()).unwrap();
     transform.rotation.z
 }
 
@@ -198,7 +204,7 @@ mod tests {
         assert_eq!(get_camera_position(&mut app), Vec2::new(0.0, 0.0));
 
         // Move the mouse
-        app.world_mut().send_event(bevy::input::mouse::MouseMotion {
+        app.world_mut().write_message(bevy::input::mouse::MouseMotion {
             delta: Vec2::new(100.0, 100.0),
         });
 
@@ -256,11 +262,12 @@ mod tests {
         assert_eq!(get_camera_scale(&mut app), 1.0);
 
         // Scroll the mouse
-        app.world_mut().send_event(bevy::input::mouse::MouseWheel {
+        app.world_mut().write_message(bevy::input::mouse::MouseWheel {
             unit: bevy::input::mouse::MouseScrollUnit::Line,
             x: 10.0,
             y: 10.0,
             window: Entity::PLACEHOLDER,
+            phase: bevy::input::touch::TouchPhase::Moved,
         });
         app.update();
 
